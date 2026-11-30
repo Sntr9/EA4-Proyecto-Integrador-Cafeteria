@@ -240,7 +240,7 @@ public class VentanaCafeteria extends JFrame {
                 "------------------------------------------------%n"
                         + "Monto ingresado : $%10.2f%n"
                         + "Regla aplicada  : %s%n"
-                        + "Descuento       : $%10.2f  (%.0f %%)%n"
+                        + "Descuento       : $%10.2f  (%.0f%%)%n"
                         + "TOTAL A PAGAR   : $%10.2f%n"
                         + "------------------------------------------------%n",
                 r.getMontoInicial(), r.getReglaAplicada(), r.getDescuento(),

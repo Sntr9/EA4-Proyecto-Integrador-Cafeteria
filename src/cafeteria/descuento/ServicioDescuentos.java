@@ -36,7 +36,7 @@ public class ServicioDescuentos {
                 .max(Comparator.comparingDouble(regla -> regla.calcularDescuento(total)));
 
         double descuento = mejorRegla.map(regla -> regla.calcularDescuento(total)).orElse(0.0);
-        String nombre = mejorRegla.map(ReglaDescuento::getNombre).orElse("Sin descuento (0 %)");
+        String nombre = mejorRegla.map(ReglaDescuento::getNombre).orElse("Sin descuento (0%)");
 
         return new ResultadoDescuento(redondear(total), redondear(descuento), nombre);
     }
