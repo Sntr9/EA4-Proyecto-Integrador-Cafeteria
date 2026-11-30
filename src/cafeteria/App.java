@@ -4,12 +4,14 @@ import cafeteria.descuento.DescuentoPorMonto;
 import cafeteria.descuento.ReglaDescuento;
 import cafeteria.descuento.ServicioDescuentos;
 import cafeteria.persistencia.ConexionBD;
+import cafeteria.persistencia.PedidoCSVRepositorio;
 import cafeteria.persistencia.PedidoSQLiteRepositorio;
 import cafeteria.persistencia.ProductoDAO;
 import cafeteria.persistencia.RepositorioPedidos;
 import cafeteria.vista.VentanaCafeteria;
 
 import javax.swing.SwingUtilities;
+import java.nio.file.Paths;
 import java.util.List;
 
 /**
@@ -26,7 +28,9 @@ public class App {
         ServicioDescuentos servicio = new ServicioDescuentos(reglas);
         ConexionBD conexion = new ConexionBD("cafeteria.db");
         ProductoDAO productoDAO = new ProductoDAO(conexion);
-        List<RepositorioPedidos> repositorios = List.of(new PedidoSQLiteRepositorio(conexion));
+        List<RepositorioPedidos> repositorios = List.of(
+                new PedidoSQLiteRepositorio(conexion),
+                new PedidoCSVRepositorio(Paths.get("pedidos.csv")));
 
         SwingUtilities.invokeLater(() ->
                 new VentanaCafeteria(servicio, conexion, productoDAO, repositorios).setVisible(true));
