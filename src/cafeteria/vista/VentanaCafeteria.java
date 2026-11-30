@@ -2,8 +2,14 @@ package cafeteria.vista;
 
 import cafeteria.descuento.ResultadoDescuento;
 import cafeteria.descuento.ServicioDescuentos;
+import cafeteria.modelo.CatalogoPorDefecto;
 import cafeteria.modelo.Pedido;
 import cafeteria.modelo.Producto;
+import cafeteria.persistencia.ConexionBD;
+import cafeteria.persistencia.EstadoConexion;
+import cafeteria.persistencia.PersistenciaException;
+import cafeteria.persistencia.ProductoDAO;
+import cafeteria.persistencia.RepositorioPedidos;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -25,6 +31,7 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -34,11 +41,22 @@ import java.util.Locale;
  */
 public class VentanaCafeteria extends JFrame {
 
+    private static final long serialVersionUID = 1L;
+
     private static final Color COLOR_CAFE = new Color(0x6F, 0x4E, 0x37);
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm:ss");
 
+    private static final Color COLOR_OK = new Color(0x2E, 0x7D, 0x32);
+    private static final Color COLOR_ERROR = new Color(0xC6, 0x28, 0x28);
+
     private final ServicioDescuentos servicio;
+    private final ConexionBD conexion;
+    private final ProductoDAO productoDAO;
+    private final List<RepositorioPedidos> repositorios;
+    private final List<RepositorioPedidos> repositoriosActivos = new ArrayList<>();
     private final Pedido pedido = new Pedido();
+
+    private final JLabel etiquetaEstadoBD = new JLabel("BD: verificando...");
 
     private final JComboBox<Producto> comboProductos = new JComboBox<>();
     private final JButton botonAgregar = new JButton("Agregar al pedido");
@@ -48,13 +66,53 @@ public class VentanaCafeteria extends JFrame {
     private final JButton botonNuevo = new JButton("Nuevo pedido");
     private final JTextArea areaResultado = new JTextArea(14, 62);
 
-    public VentanaCafeteria(ServicioDescuentos servicio, List<Producto> catalogo) {
+    public VentanaCafeteria(ServicioDescuentos servicio, ConexionBD conexion,
+                            ProductoDAO productoDAO, List<RepositorioPedidos> repositorios) {
         super("Cafetería IU Digital - Gestión de descuentos");
         this.servicio = servicio;
+        this.conexion = conexion;
+        this.productoDAO = productoDAO;
+        this.repositorios = repositorios;
         construirInterfaz();
         registrarEventos();
+        iniciar();
+    }
+
+    /**
+     * Lo que pasa al abrir la aplicación: probar la conexión, cargar el
+     * catálogo y preparar los lugares donde se guardan los pedidos.
+     */
+    private void iniciar() {
+        mostrarMensaje("Iniciando aplicación. Intentando conexión con la base de datos...");
+        EstadoConexion estado = conexion.probarConexion();
+        mostrarMensaje(estado.getMensaje());
+
+        etiquetaEstadoBD.setText(estado.isExitosa() ? "BD: conectada" : "BD: sin conexión");
+        etiquetaEstadoBD.setForeground(estado.isExitosa() ? COLOR_OK : COLOR_ERROR);
+
+        List<Producto> catalogo = CatalogoPorDefecto.productos();
+        if (estado.isExitosa()) {
+            try {
+                productoDAO.prepararTabla();
+                catalogo = productoDAO.listar();
+                mostrarMensaje("Catálogo leído desde la tabla productos: " + catalogo.size() + " productos");
+            } catch (PersistenciaException ex) {
+                mostrarMensaje(ex.getMessage() + ". Se usará el catálogo local.");
+            }
+        } else {
+            mostrarMensaje("Se usará el catálogo local mientras no haya base de datos.");
+        }
         catalogo.forEach(comboProductos::addItem);
-        mostrarMensaje("Catálogo cargado: " + catalogo.size() + " productos");
+
+        for (RepositorioPedidos repo : repositorios) {
+            try {
+                repo.preparar();
+                repositoriosActivos.add(repo);
+            } catch (PersistenciaException ex) {
+                mostrarMensaje(repo.getNombre() + " no disponible: " + ex.getMessage());
+            }
+        }
+        mostrarMensaje("Listo. Escriba el monto total o agregue productos y pulse \"Calcular Descuento\".");
     }
 
     private void construirInterfaz() {
@@ -70,8 +128,10 @@ public class VentanaCafeteria extends JFrame {
         titulo.setForeground(COLOR_CAFE);
         JLabel reglas = new JLabel("Reglas activas: " + nombresDeReglas());
         reglas.setFont(reglas.getFont().deriveFont(Font.PLAIN, 12f));
+        etiquetaEstadoBD.setFont(etiquetaEstadoBD.getFont().deriveFont(Font.BOLD, 12f));
         encabezado.add(titulo, BorderLayout.NORTH);
         encabezado.add(reglas, BorderLayout.SOUTH);
+        encabezado.add(etiquetaEstadoBD, BorderLayout.EAST);
         panelPrincipal.add(encabezado, BorderLayout.NORTH);
 
         // Formulario del pedido
@@ -105,8 +165,11 @@ public class VentanaCafeteria extends JFrame {
         c.gridwidth = 1;
         formulario.add(new JLabel("Monto total ($):"), c);
         c.gridx = 1;
+        c.fill = GridBagConstraints.HORIZONTAL;
         campoMonto.setFont(campoMonto.getFont().deriveFont(15f));
+        campoMonto.setMinimumSize(campoMonto.getPreferredSize());
         formulario.add(campoMonto, c);
+        c.fill = GridBagConstraints.NONE;
         c.gridx = 2;
         botonCalcular.setFont(botonCalcular.getFont().deriveFont(Font.BOLD));
         formulario.add(botonCalcular, c);
@@ -117,6 +180,8 @@ public class VentanaCafeteria extends JFrame {
 
         // Área de resultados y mensajes
         areaResultado.setEditable(false);
+        areaResultado.setLineWrap(true);
+        areaResultado.setWrapStyleWord(true);
         areaResultado.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
         areaResultado.setMargin(new Insets(6, 8, 6, 8));
         JScrollPane scroll = new JScrollPane(areaResultado);
@@ -162,6 +227,7 @@ public class VentanaCafeteria extends JFrame {
 
             // 3. Mostrar el monto final en la GUI
             mostrarResultado(resultado);
+            guardarPedido(resultado);
         } catch (NumberFormatException ex) {
             mostrarMensaje("\"" + campoMonto.getText() + "\" no es un monto válido. Use solo números, por ejemplo 12.50");
         } catch (IllegalArgumentException ex) {
@@ -180,6 +246,26 @@ public class VentanaCafeteria extends JFrame {
                 r.getMontoInicial(), r.getReglaAplicada(), r.getDescuento(),
                 r.getPorcentajeAplicado(), r.getTotalFinal()));
         desplazarAlFinal();
+    }
+
+    /** Guarda el cálculo en cada repositorio disponible; un fallo no detiene a los demás. */
+    private void guardarPedido(ResultadoDescuento resultado) {
+        if (repositoriosActivos.isEmpty()) {
+            mostrarMensaje("El pedido no se guardó: no hay almacenamiento disponible.");
+            return;
+        }
+        List<String> guardados = new ArrayList<>();
+        for (RepositorioPedidos repo : repositoriosActivos) {
+            try {
+                repo.guardar(resultado);
+                guardados.add(repo.getNombre());
+            } catch (PersistenciaException ex) {
+                mostrarMensaje(ex.getMessage());
+            }
+        }
+        if (!guardados.isEmpty()) {
+            mostrarMensaje("Pedido guardado en " + String.join(" y ", guardados));
+        }
     }
 
     private void nuevoPedido() {
