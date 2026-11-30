@@ -1,0 +1,17 @@
+# Clases compiladas
+bin/
+out/
+build/
+*.class
+
+# Archivos que genera la aplicación al ejecutarse
+cafeteria.db
+pedidos.csv
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+nbproject/private/
+.DS_Store
+fuentes.txt
